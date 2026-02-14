@@ -763,9 +763,10 @@
                         <input type="file" class="form-input" id="fileUploadInput" accept=".csv,.xlsx,.xls" onchange="handleFileUpload(event)" style="padding:8px;">
                     </div>
                     <button class="btn btn-primary" onclick="openInfoMongttang()" style="height:42px; margin-bottom:1px; white-space:nowrap;">📋 정보몽땅 열기</button>
+                    <button class="btn" onclick="window.open('https://www.gg.go.kr/onnuri/view.do?no=109','_blank')" style="height:42px; margin-bottom:1px; white-space:nowrap; background:rgba(168,85,247,0.15); color:#a855f7;">📋 온누리 열기</button>
                 </div>
                 <p style="font-size:0.75rem; color:var(--text-muted); margin-top:8px;">
-                    💡 정보몽땅 엑셀, 사용자 직접 작성 CSV/엑셀 모두 지원합니다. (헤더 자동 인식)
+                    💡 서울 정보몽땅 / 경기도 온누리 엑셀, 사용자 직접 작성 CSV/엑셀 모두 지원합니다. (헤더 자동 인식)
                 </p>
 
                 <div style="border-top:1px solid var(--border); margin:20px 0;"></div>
@@ -834,7 +835,7 @@
                         <option value="재건축">재건축</option>
                     </select>
                     <select class="filter-select" id="guFilter" onchange="filterProjects()">
-                        <option value="">전체 자치구</option>
+                        <option value="">전체 지역</option>
                     </select>
                 </div>
 
@@ -1109,12 +1110,20 @@
                 statuses.map(s => `<option value="${s}">${s}</option>`).join('');
 
             const gus = [...new Set(projects.map(p => {
-                const m = p.location.match(/서울특별시\s+(\S+구)/);
-                return m ? m[1] : null;
-            }).filter(Boolean))].sort();
+                // 서울: "서울특별시 강남구 ..." → "강남구"
+                const m1 = p.location.match(/서울특별시\s+(\S+구)/);
+                if (m1) return m1[1];
+                // 경기도: "경기도 성남시 분당구 ..." → "성남시 분당구" 또는 "경기도 수원시 ..." → "수원시"
+                const m2 = p.location.match(/경기도\s+(\S+시(?:\s+\S+구)?)/);
+                if (m2) return m2[1];
+                // 기타 광역시/도
+                const m3 = p.location.match(/(\S+[시군구])\s/);
+                if (m3) return m3[1];
+                return null;
+            }).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
 
             const guFilter = document.getElementById('guFilter');
-            guFilter.innerHTML = '<option value="">전체 자치구</option>' +
+            guFilter.innerHTML = '<option value="">전체 지역</option>' +
                 gus.map(g => `<option value="${g}">${g}</option>`).join('');
         }
 
@@ -1194,6 +1203,8 @@
                         <div style="display:flex; gap:6px; margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
                             <a href="https://search.naver.com/search.naver?where=news&query=${encodeURIComponent(p.name)}" target="_blank" onclick="event.stopPropagation();" style="flex:1; text-align:center; padding:7px 0; background:rgba(30,200,100,0.12); color:#1ec864; border-radius:6px; font-size:0.75rem; font-weight:600; text-decoration:none;">N 뉴스</a>
                             <a href="https://www.google.com/search?q=${encodeURIComponent(p.name)}&tbm=nws" target="_blank" onclick="event.stopPropagation();" style="flex:1; text-align:center; padding:7px 0; background:rgba(66,133,244,0.12); color:#4285f4; border-radius:6px; font-size:0.75rem; font-weight:600; text-decoration:none;">G 뉴스</a>
+                            ${p.location.includes('서울') ? `<a href="https://cleanup.seoul.go.kr/cleanup/datasearch/index.do?searchValue=${encodeURIComponent(p.name.replace(/\\s*(정비사업|조합|주택|아파트)\\s*/g,' ').trim().split(' ').slice(0,3).join(' '))}" target="_blank" onclick="event.stopPropagation();" style="flex:1; text-align:center; padding:7px 0; background:rgba(251,191,36,0.12); color:#fbbf24; border-radius:6px; font-size:0.75rem; font-weight:600; text-decoration:none;">📋 정보몽땅</a>` : ''}
+                            ${p.location.includes('경기') ? `<a href="https://www.gg.go.kr/onnuri/view.do?no=109" target="_blank" onclick="event.stopPropagation();" style="flex:1; text-align:center; padding:7px 0; background:rgba(168,85,247,0.12); color:#a855f7; border-radius:6px; font-size:0.75rem; font-weight:600; text-decoration:none;">📋 온누리</a>` : ''}
                         </div>
                     </div>
                 `;
@@ -1711,14 +1722,25 @@
             const map = { name: 0, location: 1, type: -1, status: -1, members: -1, landOwners: -1, area: -1, households: -1, note: -1 };
             headers.forEach((h, i) => {
                 const k = h.replace(/\s/g, '');
-                if (k === '사업장명' || k === '사업명' || k === '구역명') map.name = i;
-                if (k === '소재지' || k === '주소' || k === '대표지번' || k === '위치') map.location = i;
-                if (k === '사업유형' || k === '사업구분' || k === '유형') map.type = i;
-                if (k === '진행단계' || k === '사업진행단계' || k === '단계') map.status = i;
+                // 사업장명
+                if (k === '사업장명' || k === '사업명' || k === '구역명' || k === '사업장' || k === '정비구역명') map.name = i;
+                // 소재지
+                if (k === '소재지' || k === '주소' || k === '대표지번' || k === '위치' || k === '소재지(대표지번)') map.location = i;
+                // 사업유형
+                if (k === '사업유형' || k === '사업구분' || k === '유형' || k === '정비사업유형') map.type = i;
+                // 진행단계
+                if (k === '진행단계' || k === '사업진행단계' || k === '단계' || k === '추진단계' || k === '사업단계') map.status = i;
+                // 조합원
                 if (k.includes('조합원')) map.members = i;
-                if (k.includes('토지등소유자') || k === '소유자수') map.landOwners = i;
-                if (k.includes('사업면적') || k === '면적' || k.includes('면적(')) map.area = i;
-                if (k.includes('세대') || k.includes('계획세대')) map.households = i;
+                // 토지등소유자
+                if (k.includes('토지등소유자') || k === '소유자수' || k.includes('토지소유자')) map.landOwners = i;
+                // 면적
+                if (k.includes('사업면적') || k === '면적' || k.includes('면적(') || k.includes('구역면적') || k.includes('정비구역면적')) map.area = i;
+                // 세대수
+                if (k.includes('세대') || k.includes('계획세대') || k.includes('건립세대')) map.households = i;
+                // 자치구/시군
+                if (k === '자치구' || k === '시군' || k === '시군구' || k === '지자체명' || k === '지자체') map.gu = i;
+                // 비고
                 if (k === '비고' || k === '메모' || k === '노트') map.note = i;
             });
             return map;
@@ -2120,13 +2142,23 @@
                                 </div>
                             </a>
                             ${gu ? `
-                            <a href="https://cleanup.seoul.go.kr" target="_blank"
+                            <a href="https://cleanup.seoul.go.kr/cleanup/datasearch/index.do?searchValue=${encodeURIComponent(shortKeyword)}" target="_blank"
                                style="display:flex; align-items:center; gap:10px; padding:14px; background:var(--bg-card); border:1px solid var(--border); border-radius:8px; text-decoration:none; color:var(--text-primary); transition:border-color 0.2s;"
                                onmouseover="this.style.borderColor='var(--accent-blue)'" onmouseout="this.style.borderColor='var(--border)'">
                                 <span style="font-size:1.2rem;">📋</span>
                                 <div>
                                     <div style="font-size:0.88rem; font-weight:600;">서울시 정보몽땅</div>
-                                    <div style="font-size:0.72rem; color:var(--text-muted);">${gu} 정비사업 상세 정보·공시</div>
+                                    <div style="font-size:0.72rem; color:var(--text-muted);">"${shortKeyword}" 상세 정보·공시 바로가기</div>
+                                </div>
+                            </a>` : ''}
+                            ${p.location && p.location.includes('경기') ? `
+                            <a href="https://www.gg.go.kr/onnuri/view.do?no=109" target="_blank"
+                               style="display:flex; align-items:center; gap:10px; padding:14px; background:var(--bg-card); border:1px solid var(--border); border-radius:8px; text-decoration:none; color:var(--text-primary); transition:border-color 0.2s;"
+                               onmouseover="this.style.borderColor='var(--accent-violet)'" onmouseout="this.style.borderColor='var(--border)'">
+                                <span style="font-size:1.2rem;">📋</span>
+                                <div>
+                                    <div style="font-size:0.88rem; font-weight:600;">경기도 온누리시스템</div>
+                                    <div style="font-size:0.72rem; color:var(--text-muted);">경기도 정비사업 사업장 검색</div>
                                 </div>
                             </a>` : ''}
                         </div>`;
